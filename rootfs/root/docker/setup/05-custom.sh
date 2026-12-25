@@ -64,7 +64,12 @@ case "$IMAGE_VERSION" in
     pkg="$(curl -q -LSsf "https://github.com/pkmgr/rhel/raw/main/lists/development.list")"
     # One argument per package name, so --skip-broken can drop only the unavailable ones
     read -r -d '' -a dev_packages <<<"$pkg"
-    [ "${#dev_packages[@]}" -gt 0 ] && yum install -yy --skip-broken "${dev_packages[@]}"
+    # A bad mirror fails single downloads; fetched packages stay cached, so try again
+    if [ "${#dev_packages[@]}" -gt 0 ]; then
+      yum install -yy --skip-broken "${dev_packages[@]}" ||
+        yum install -yy --skip-broken "${dev_packages[@]}" ||
+        yum install -yy --skip-broken "${dev_packages[@]}"
+    fi
   ) || dev_status=$?
   for helper in "$keep_dir"/*; do
     [ -f "$helper" ] || continue
