@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # - - - - - - - - - - - - - - - - - - - - - - - - -
-##@Version           :  202605242058-git
+##@Version           :  202612241232-git
 # @@Author           :  CasjaysDev
 # @@Contact          :  CasjaysDev <docker-admin@casjaysdev.pro>
-# @@License          :  MIT
+# @@License          :  WTFPL
 # @@Copyright        :  Copyright 2026 CasjaysDev
-# @@Created          :  Sun May 24 08:58:23 PM EDT 2026
+# @@Created          :  Thu Dec 24 12:32:05 PM EST 2026
 # @@File             :  05-custom.sh
 # @@Description      :  script to run custom
 # @@Changelog        :  newScript
@@ -20,8 +20,11 @@
 # shellcheck disable=SC1001,SC1003,SC2001,SC2003,SC2016,SC2031,SC2090,SC2115,SC2120,SC2155,SC2199,SC2229,SC2317,SC2329
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # Set bash options
-set -o pipefail
-[ "$DEBUGGER" = "on" ] && echo "Enabling debugging" && set -x$DEBUGGER_OPTIONS
+set -eo pipefail
+if [ "$DEBUGGER" = "on" ]; then
+  echo "Enabling debugging"
+  set -x$DEBUGGER_OPTIONS
+fi
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # Set env variables
 exitCode=0
@@ -31,6 +34,50 @@ exitCode=0
 
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # Main script
+# The 8-dev and 9-dev variants install the CasjaysDev development toolchain
+case "$IMAGE_VERSION" in
+8-dev | 9-dev)
+  echo "Setting up dev system"
+  # The installers may replace the image's own helpers, so keep copies to restore
+  keep_dir="$(mktemp -d)"
+  for helper in pkmgr copy symlink healthcheck entrypoint.sh; do
+    [ -f "/usr/local/bin/$helper" ] && cp -pf "/usr/local/bin/$helper" "$keep_dir/$helper"
+  done
+  rm -f "/usr/local/bin/pkmgr"
+  # Individual steps may fail; only the final package install decides the result
+  dev_status=0
+  (
+    set +e
+    [ "$IMAGE_VERSION" = "8-dev" ] && rm -f /etc/yum.repos.d/*crb*.repo 2>/dev/null
+    bash -c "$(curl -q -LSsf "https://github.com/casjay-base/rhel/raw/main/root/.local/bin/fetch-repo-file")"
+    if [ "$IMAGE_VERSION" = "8-dev" ]; then
+      # EL8 names the CRB repository PowerTools
+      sed -i 's|/crb|/powertools|Ig; s|\[casjay-os-crb\]|[casjay-os-powertools]|g; s|AlmaLinux CRB|AlmaLinux PowerTools|g' /etc/yum.repos.d/*.repo 2>/dev/null
+      rm -f /etc/yum.repos.d/*crb*.repo 2>/dev/null
+      dnf clean all 2>/dev/null
+    fi
+    [ ! -d "/usr/local/share/CasjaysDev/scripts" ] &&
+      git clone -q https://github.com/casjay-dotfiles/scripts "/usr/local/share/CasjaysDev/scripts" &&
+      /usr/local/share/CasjaysDev/scripts/install.sh
+    dnf module -y reset php
+    dnf module -y install "php:remi-$PHP_VERSION"
+    pkg="$(curl -q -LSsf "https://github.com/pkmgr/rhel/raw/main/lists/development.list")"
+    # One argument per package name, so --skip-broken can drop only the unavailable ones
+    read -r -d '' -a dev_packages <<<"$pkg"
+    [ "${#dev_packages[@]}" -gt 0 ] && yum install -yy --skip-broken "${dev_packages[@]}"
+  ) || dev_status=$?
+  for helper in "$keep_dir"/*; do
+    [ -f "$helper" ] || continue
+    rm -f "/usr/local/bin/${helper##*/}"
+    cp -pf "$helper" "/usr/local/bin/${helper##*/}"
+  done
+  rm -rf "$keep_dir"
+  if [ "$dev_status" -ne 0 ]; then
+    echo "Failed to install the development packages" >&2
+    exit 1
+  fi
+  ;;
+esac
 
 # - - - - - - - - - - - - - - - - - - - - - - - - -
 # Set the exit code
