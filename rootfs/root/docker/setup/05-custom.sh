@@ -55,6 +55,13 @@ case "$IMAGE_VERSION" in
       sed -i 's|/crb|/powertools|Ig; s|\[casjay-os-crb\]|[casjay-os-powertools]|g; s|AlmaLinux CRB|AlmaLinux PowerTools|g' /etc/yum.repos.d/*.repo 2>/dev/null
       rm -f /etc/yum.repos.d/*crb*.repo 2>/dev/null
       dnf clean all 2>/dev/null
+      # EL8 rpm cannot parse a third-party certification on the casjay key, so import a minimal copy
+      key_home="$(mktemp -d)"
+      curl -q -LSsf "https://github.com/rpm-devel/casjay-release/raw/main/ZREPO/EL/keys/RPM-GPG-KEY-casjay" |
+        GNUPGHOME="$key_home" gpg -q --import 2>/dev/null
+      GNUPGHOME="$key_home" gpg --armor --export-options export-minimal --export E70A033248EA029281079CA73E3407BDC1D9BA04 >"$key_home/casjay.asc"
+      rpm --import "$key_home/casjay.asc"
+      rm -rf "$key_home"
     fi
     # The redirector picks mirrors with broken certificates, so use the master site while building
     sed -i 's|//download\.fedoraproject\.org/pub/epel/|//dl.fedoraproject.org/pub/epel/|g' /etc/yum.repos.d/*.repo
