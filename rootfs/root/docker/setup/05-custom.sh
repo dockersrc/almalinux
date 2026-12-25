@@ -56,6 +56,8 @@ case "$IMAGE_VERSION" in
       rm -f /etc/yum.repos.d/*crb*.repo 2>/dev/null
       dnf clean all 2>/dev/null
     fi
+    # The redirector picks mirrors with broken certificates, so use the master site while building
+    sed -i 's|//download\.fedoraproject\.org/pub/epel/|//dl.fedoraproject.org/pub/epel/|g' /etc/yum.repos.d/*.repo
     [ ! -d "/usr/local/share/CasjaysDev/scripts" ] &&
       git clone -q https://github.com/casjay-dotfiles/scripts "/usr/local/share/CasjaysDev/scripts" &&
       /usr/local/share/CasjaysDev/scripts/install.sh
@@ -64,13 +66,9 @@ case "$IMAGE_VERSION" in
     pkg="$(curl -q -LSsf "https://github.com/pkmgr/rhel/raw/main/lists/development.list")"
     # One argument per package name, so --skip-broken can drop only the unavailable ones
     read -r -d '' -a dev_packages <<<"$pkg"
-    # A bad mirror fails single downloads; fetched packages stay cached, so try again
-    if [ "${#dev_packages[@]}" -gt 0 ]; then
-      yum install -yy --skip-broken "${dev_packages[@]}" ||
-        yum install -yy --skip-broken "${dev_packages[@]}" ||
-        yum install -yy --skip-broken "${dev_packages[@]}"
-    fi
+    [ "${#dev_packages[@]}" -gt 0 ] && yum install -yy --skip-broken "${dev_packages[@]}"
   ) || dev_status=$?
+  sed -i 's|//dl\.fedoraproject\.org/pub/epel/|//download.fedoraproject.org/pub/epel/|g' /etc/yum.repos.d/*.repo
   for helper in "$keep_dir"/*; do
     [ -f "$helper" ] || continue
     rm -f "/usr/local/bin/${helper##*/}"
