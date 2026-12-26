@@ -62,6 +62,10 @@ case "$IMAGE_VERSION" in
       GNUPGHOME="$key_home" gpg --armor --export-options export-minimal --export E70A033248EA029281079CA73E3407BDC1D9BA04 >"$key_home/casjay.asc"
       rpm --import "$key_home/casjay.asc"
       rm -rf "$key_home"
+      # These repos have no EL8 aarch64 content, and every dnf call spends minutes retrying them
+      if [ "$(uname -m)" = "aarch64" ]; then
+        sed -i -E '/^\[casjay-(elrepo|elrepo-kernel|elrepo-extras|gf)\]$/,/^$/ s/^enabled=1/enabled=0/' /etc/yum.repos.d/*.repo
+      fi
     fi
     # The redirector picks mirrors with broken certificates, so use the master site while building
     sed -i 's|//download\.fedoraproject\.org/pub/epel/|//dl.fedoraproject.org/pub/epel/|g' /etc/yum.repos.d/*.repo
